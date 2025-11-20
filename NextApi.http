@@ -1,0 +1,6 @@
+@NextApi_HostAddress = http://localhost:5109
+
+GET {{NextApi_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
