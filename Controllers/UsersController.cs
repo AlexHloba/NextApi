@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using NextApi.Dtos;
 using NextApi.Models;
 using NextApi.Repositories;
@@ -7,6 +8,7 @@ namespace NextApi.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
+    [Authorize]
     public class UsersController : ControllerBase
     {
         private readonly IUserRepository _userRepository;
@@ -30,6 +32,7 @@ namespace NextApi.Controllers
         }
 
         [HttpPost]
+        [AllowAnonymous]
         public async Task<ActionResult<int>> Create([FromBody] CreateUserRequest request)
         {
             var existingUser = await _userRepository.GetByEmailAsync(request.Email);
@@ -38,15 +41,29 @@ namespace NextApi.Controllers
                 return BadRequest("User with this email already exists");
             }
 
+            if (request.Password != request.ConfirmPassword)
+            {
+                return BadRequest("Passwords don't match");
+            }
+
             var user = new User
             {
                 FirstName = request.FirstName,
                 LastName = request.LastName,
-                Email = request.Email
+                Email = request.Email,
+                UserName = request.Email,
+                CreatedAt = DateTime.UtcNow
             };
 
-            var userId = await _userRepository.CreateAsync(user);
-            return Ok(userId);
+            try
+            {
+                var userId = await _userRepository.CreateAsync(user);
+                return Ok(userId);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ex.Message);
+            }
         }
 
         [HttpPut("{id}")]
@@ -69,12 +86,14 @@ namespace NextApi.Controllers
             existingUser.FirstName = request.FirstName;
             existingUser.LastName = request.LastName;
             existingUser.Email = request.Email;
+            existingUser.UserName = request.Email;
 
             await _userRepository.UpdateAsync(existingUser);
             return Ok();
         }
 
         [HttpDelete("{id}")]
+        [Authorize(Roles = "Admin")]
         public async Task<ActionResult> Delete(int id)
         {
             await _userRepository.DeleteAsync(id);
@@ -88,7 +107,7 @@ namespace NextApi.Controllers
                 Id = user.Id,
                 FirstName = user.FirstName,
                 LastName = user.LastName,
-                Email = user.Email,
+                Email = user.Email!,
                 CreatedAt = user.CreatedAt,
                 UpdatedAt = user.UpdatedAt
             };
