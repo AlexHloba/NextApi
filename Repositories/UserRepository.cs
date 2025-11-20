@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using NextApi.Data;
 using NextApi.Models;
 
@@ -7,10 +8,12 @@ namespace NextApi.Repositories
     public class UserRepository : IUserRepository
     {
         private readonly AppDbContext _context;
+        private readonly UserManager<User> _userManager;
 
-        public UserRepository(AppDbContext context)
+        public UserRepository(AppDbContext context, UserManager<User> userManager)
         {
             _context = context;
+            _userManager = userManager;
         }
 
         public async Task<User?> GetByIdAsync(int id)
@@ -18,14 +21,6 @@ namespace NextApi.Repositories
             return await _context.Users
                 .AsNoTracking()
                 .FirstOrDefaultAsync(u => u.Id == id);
-        }
-
-        public async Task<IReadOnlyCollection<User>> GetByIdsAsync(IEnumerable<int> ids)
-        {
-            return await _context.Users
-                .AsNoTracking()
-                .Where(u => ids.Contains(u.Id))
-                .ToListAsync();
         }
 
         public async Task<User?> GetByEmailAsync(string email)
@@ -38,8 +33,15 @@ namespace NextApi.Repositories
         public async Task<int> CreateAsync(User user)
         {
             user.CreatedAt = DateTime.UtcNow;
-            _context.Users.Add(user);
-            await _context.SaveChangesAsync();
+
+            // Используем UserManager для создания пользователя с паролем
+            // В реальном приложении пароль должен приходить из запроса
+            var result = await _userManager.CreateAsync(user, "TempPassword123!");
+            if (!result.Succeeded)
+            {
+                throw new InvalidOperationException($"User creation failed: {string.Join(", ", result.Errors.Select(e => e.Description))}");
+            }
+
             return user.Id;
         }
 
@@ -52,9 +54,11 @@ namespace NextApi.Repositories
 
         public async Task DeleteAsync(int id)
         {
-            await _context.Users
-                .Where(u => u.Id == id)
-                .ExecuteDeleteAsync();
+            var user = await _context.Users.FindAsync(id);
+            if (user != null)
+            {
+                await _userManager.DeleteAsync(user);
+            }
         }
     }
 }
